@@ -25,6 +25,8 @@
 #
 #   target_link_libraries(app PRIVATE EmbeddedProto::EmbeddedProto)
 #
+# It also defines the function embeddedproto_generate(), see cmake/EmbeddedProtoGenerate.cmake.
+#
 # This file is used by the CMakeLists.txt in the root of the repository, and on its own when
 # this folder is the one CMake is pointed at, which is the case for the folder printed by
 # `embeddedproto --cpp-src-location`.
@@ -40,3 +42,6 @@ if(NOT TARGET EmbeddedProto)
   target_include_directories(EmbeddedProto INTERFACE ${CMAKE_CURRENT_LIST_DIR})
   target_compile_features(EmbeddedProto INTERFACE cxx_std_17)
 endif()
+
+# embeddedproto_generate(), which generates the code of *.proto files as part of the build.
+include(${CMAKE_CURRENT_LIST_DIR}/cmake/EmbeddedProtoGenerate.cmake)
