@@ -71,6 +71,9 @@ jobs:
       run: |
         echo "token present: ${EMBEDDEDPROTO_BUILD_TOKEN:+yes}"
         ./${{ matrix.venv-bin }}/embeddedproto --check-license
+    - name: Use the library location printed by the embeddedproto command in CMake
+      # Checks that CMake finds the library through the output of --cpp-src-location, also on Windows.
+      run: cmake -DEMBEDDEDPROTO=${{ matrix.venv-bin }}/embeddedproto -P test/cmake/check_cpp_src_location.cmake
     - name: Generate the test protos with the embeddedproto command
       if: runner.os == 'Windows'
       shell: pwsh
