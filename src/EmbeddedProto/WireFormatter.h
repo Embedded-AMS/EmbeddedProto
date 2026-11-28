@@ -32,10 +32,8 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
-#include <math.h>
 #include <type_traits>
 #include <limits>
-#include <type_traits>
 
 //! Determine whether the target stores multi-byte scalars little-endian.
 /*!
