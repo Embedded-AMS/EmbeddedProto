@@ -251,7 +251,12 @@ class {{ typedef.get_name() }} final: public ::EmbeddedProto::MessageInterface
            && ((::EmbeddedProto::FieldProcessingPhase::SIZE == state.phase)
                || (::EmbeddedProto::FieldProcessingPhase::DATA == state.phase)))
         {
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+          // A field which did not fit is skipped through the default case, as an unknown field.
+          switch(static_cast<FieldNumber>(partial_switch_field_id(state)))
+#else
           switch(static_cast<FieldNumber>(state.field_id))
+#endif
           {
             {% for field in typedef.fields %}
             case FieldNumber::{{field.get_variable_id_name()}}:
@@ -279,6 +284,9 @@ class {{ typedef.get_name() }} final: public ::EmbeddedProto::MessageInterface
               return_value = skip_unknown_field_partial(buffer, state);
               break;
           }
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+          return_value = skip_full_field_partial(buffer, state, return_value);
+#endif
         }
 
         if(continue_deserializing
@@ -474,6 +482,11 @@ class {{ typedef.get_name() }} final: public ::EmbeddedProto::MessageInterface
         return_value = ::EmbeddedProto::WireFormatter::DeserializeTag(buffer, deserialize_wire_type_, deserialize_id_number_);
       }
 
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+      // Set when a field did not fit. Its data is skipped and ARRAY_FULL is returned at the end.
+      bool array_full = false;
+#endif
+
       bool continue_deserializing = ::EmbeddedProto::Error::NO_ERRORS == return_value;
       while(continue_deserializing)
       {
@@ -484,6 +497,11 @@ class {{ typedef.get_name() }} final: public ::EmbeddedProto::MessageInterface
           deserialize_id_number_ = 0;
           break;
         }
+
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+        const uint32_t n_buffer_before = buffer.get_size();
+        const uint32_t n_field = length_delimited_field_n_bytes(buffer, deserialize_wire_type_);
+#endif
 
         id_tag = static_cast<FieldNumber>(deserialize_id_number_);
         switch(id_tag)
@@ -511,6 +529,10 @@ class {{ typedef.get_name() }} final: public ::EmbeddedProto::MessageInterface
             break;
         }
 
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+        return_value = skip_full_field(buffer, deserialize_wire_type_, n_buffer_before, n_field, return_value, array_full);
+#endif
+
         if(::EmbeddedProto::Error::NO_ERRORS == return_value)
         {
           // Read the next tag but first reset the state such that in the case of an error reading 
@@ -533,6 +555,13 @@ class {{ typedef.get_name() }} final: public ::EmbeddedProto::MessageInterface
           continue_deserializing = false;
         }
       }
+
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+      if(array_full && (::EmbeddedProto::Error::NO_ERRORS == return_value))
+      {
+        return_value = ::EmbeddedProto::Error::ARRAY_FULL;
+      }
+#endif
 
       return return_value;
     };

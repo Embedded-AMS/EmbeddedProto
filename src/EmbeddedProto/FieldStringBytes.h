@@ -241,6 +241,11 @@ namespace EmbeddedProto
             }
             else 
             {
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+              // The message is used after this error, so do not leave an earlier value in the
+              // field. Deserializing in parts clears it as well.
+              clear();
+#endif
               return_value = Error::ARRAY_FULL;
             }
           }

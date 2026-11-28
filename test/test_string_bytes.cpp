@@ -994,7 +994,13 @@ TEST(RepeatedStringBytes, deserialize_partial_repeated_string_array_full)
     });
 
   // The fourth element does not fit in the array of three.
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+  // The element is skipped and the state tells a field did not fit.
+  EXPECT_EQ(::EmbeddedProto::Error::END_OF_BUFFER, msg.deserialize_partial(buffer, state.root()));
+  EXPECT_TRUE(state.root().array_full);
+#else
   EXPECT_EQ(::EmbeddedProto::Error::ARRAY_FULL, msg.deserialize_partial(buffer, state.root()));
+#endif
   EXPECT_EQ(3, msg.array_of_txt().get_length());
   EXPECT_STREQ("A", msg.array_of_txt(0).get_const());
   EXPECT_STREQ("B", msg.array_of_txt(1).get_const());
@@ -1014,7 +1020,13 @@ TEST(RepeatedStringBytes, deserialize_partial_repeated_bytes_array_full)
     });
 
   // The fourth element does not fit in the array of three.
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+  // The element is skipped and the state tells a field did not fit.
+  EXPECT_EQ(::EmbeddedProto::Error::END_OF_BUFFER, msg.deserialize_partial(buffer, state.root()));
+  EXPECT_TRUE(state.root().array_full);
+#else
   EXPECT_EQ(::EmbeddedProto::Error::ARRAY_FULL, msg.deserialize_partial(buffer, state.root()));
+#endif
   EXPECT_EQ(3, msg.array_of_bytes().get_length());
   EXPECT_EQ(1, msg.array_of_bytes(0).get_length());
   EXPECT_EQ(1, msg.array_of_bytes(1).get_length());

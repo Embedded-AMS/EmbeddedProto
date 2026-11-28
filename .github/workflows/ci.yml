@@ -93,3 +93,10 @@ jobs:
     - name: Code coverage
       if: runner.os == 'Linux'
       run: scripts/code_coverage.sh
+    - name: Build and run the tests with CONTINUE_AFTER_ARRAY_FULL_ENABLED
+      # After the steps above, this build replaces the one they use. One leg per serialization
+      # mode is enough for this define, it does not depend on Python.
+      if: runner.os == 'Linux' && matrix.python-version == '3.15' && matrix.installer == 'pip'
+      run: |
+        scripts/build_test.sh ${{ matrix.serialization-mode }} continuefull
+        scripts/run_tests.sh

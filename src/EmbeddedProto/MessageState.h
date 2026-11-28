@@ -73,6 +73,14 @@ namespace EmbeddedProto
       //! For length-delimited fields: the size once calculated when serializing or read when deserializing.
       uint32_t size_value = 0;
       
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+      //! The field being deserialized did not fit and the rest of its data is being skipped.
+      bool skip_full_field = false;
+
+      //! A field of this message, or of a message nested in it, did not fit and was cut short or left empty.
+      bool array_full = false;
+#endif
+
       //! Pointer to child state for nested messages (null if leaf).
       MessageState* child = nullptr;
       
@@ -98,6 +106,10 @@ namespace EmbeddedProto
           state->element_index = 0;
           state->bytes_remaining = 0;
           state->size_value = 0;
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+          state->skip_full_field = false;
+          state->array_full = false;
+#endif
         }
       }
       

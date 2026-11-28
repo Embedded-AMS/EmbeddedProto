@@ -35,12 +35,13 @@ MODE_NAME="full"
 EXTRA_DEFINES=""
 
 usage() {
-  echo "Usage: $0 [MODE] [nullterm] [virtualdtor]"
+  echo "Usage: $0 [MODE] [nullterm] [virtualdtor] [continuefull]"
   echo "  MODE: 'full' (default) or 'partial'"
   echo "        Full mode: Traditional serialization (complete in one call)"
   echo "        Partial mode: Chunked serialization for constrained environments"
   echo "  nullterm: also define NULL_TERMINATED_STRINGS, reserving a null terminator per string"
   echo "  virtualdtor: also define VIRTUAL_DESTRUCTORS_ENABLED, public virtual interface destructors"
+  echo "  continuefull: also define CONTINUE_AFTER_ARRAY_FULL_ENABLED, keep deserializing after a field that does not fit"
   echo ""
   echo "Examples:"
   echo "  $0                    # Build with full serialization (default)"
@@ -64,6 +65,9 @@ for ARG in "$@"; do
       ;;
     virtualdtor)
       EXTRA_DEFINES="${EXTRA_DEFINES} -DVIRTUAL_DESTRUCTORS_ENABLED"
+      ;;
+    continuefull)
+      EXTRA_DEFINES="${EXTRA_DEFINES} -DCONTINUE_AFTER_ARRAY_FULL_ENABLED"
       ;;
     *)
       usage
