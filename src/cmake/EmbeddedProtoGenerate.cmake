@@ -36,8 +36,8 @@
 # TARGET            The executable or library that uses the messages. The generated headers
 #                   become sources of it, their folder an include path, and the target is linked
 #                   to EmbeddedProto::EmbeddedProto.
-# PROTOS            The *.proto files to generate code for. A header is generated again when one
-#                   of these files or the options file changes.
+# PROTOS            The *.proto files to generate code for. The headers are generated again when
+#                   one of these files or the options file changes.
 # IMPORT_DIRS       The folders imports are resolved against, the -I of protoc. By default the
 #                   folders that hold the files of PROTOS. Every file of PROTOS has to be inside
 #                   one of them, and its header is written at the same relative path in OUT_DIR.
@@ -140,17 +140,18 @@ function(embeddedproto_generate)
     endif()
 
     cmake_path(REMOVE_EXTENSION RELATIVE_PROTO LAST_ONLY OUTPUT_VARIABLE RELATIVE_HEADER)
-    set(HEADER ${ARG_OUT_DIR}/${RELATIVE_HEADER}${ARG_HEADER_EXTENSION})
-
-    # A file may import any of the others, so all of them are dependencies of each header.
-    add_custom_command(
-      OUTPUT ${HEADER}
-      COMMAND ${EMBEDDEDPROTO_COMMAND} ${IMPORT_ARGS} --eams_out=${ARG_OUT_DIR} ${OPTION_ARGS} ${PROTO}
-      DEPENDS ${PROTOS} ${OPTIONS_FILE}
-      COMMENT "Generating ${RELATIVE_HEADER}${ARG_HEADER_EXTENSION} with Embedded Proto"
-      VERBATIM)
-    list(APPEND HEADERS ${HEADER})
+    list(APPEND HEADERS ${ARG_OUT_DIR}/${RELATIVE_HEADER}${ARG_HEADER_EXTENSION})
   endforeach()
+
+  # One command for all files. The generator also writes the header of every file that is
+  # imported, so a command per file would have two of them write the same header in a parallel
+  # build.
+  add_custom_command(
+    OUTPUT ${HEADERS}
+    COMMAND ${EMBEDDEDPROTO_COMMAND} ${IMPORT_ARGS} --eams_out=${ARG_OUT_DIR} ${OPTION_ARGS} ${PROTOS}
+    DEPENDS ${PROTOS} ${OPTIONS_FILE}
+    COMMENT "Generating the Embedded Proto code of ${ARG_TARGET}"
+    VERBATIM)
 
   # The headers are sources of the target, this is what makes the build generate them first.
   get_target_property(TARGET_TYPE ${ARG_TARGET} TYPE)
