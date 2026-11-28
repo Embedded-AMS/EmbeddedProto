@@ -74,6 +74,10 @@ jobs:
     - name: Use the library location printed by the embeddedproto command in CMake
       # Checks that CMake finds the library through the output of --cpp-src-location, also on Windows.
       run: cmake -DEMBEDDEDPROTO=${{ matrix.venv-bin }}/embeddedproto -P test/cmake/check_cpp_src_location.cmake
+    - name: Use Embedded Proto from a CMake project
+      # Builds and runs a small project that takes the library in from the installed package, from
+      # git with FetchContent and with add_subdirectory.
+      run: scripts/test_cmake_consumer.sh ${{ matrix.venv-bin }}
     - name: Generate the test protos with the embeddedproto command
       if: runner.os == 'Windows'
       shell: pwsh
