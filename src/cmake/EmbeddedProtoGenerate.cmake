@@ -52,8 +52,10 @@
 # and an IDE finds them right after loading the project. The target <TARGET>_embeddedproto
 # generates the code without building anything else.
 #
-# The generator is the embeddedproto command, which is installed with pip or uv. It is searched on
-# the path. Set EMBEDDEDPROTO_COMMAND to use a command that is not on the path.
+# The generator is the embeddedproto command. It comes with the library: pip and uv install both,
+# and with the git submodule the install script puts the command in the virtual environment of the
+# submodule. The command is searched on the path. Set EMBEDDEDPROTO_COMMAND to use a command that
+# is not on the path, the one in the virtual environment of the submodule for instance.
 
 function(embeddedproto_generate)
   cmake_parse_arguments(PARSE_ARGV 0 ARG
@@ -74,16 +76,17 @@ function(embeddedproto_generate)
     message(FATAL_ERROR "embeddedproto_generate: PROTOS is required.")
   endif()
 
-  # The generator does not come with the library, it is installed with pip or uv.
+  # The generator is installed together with the library: with pip or uv, or in the virtual
+  # environment of the submodule by its install script. CMake only has to find the command.
   if(NOT EMBEDDEDPROTO_COMMAND)
     find_program(EMBEDDEDPROTO_COMMAND embeddedproto
       DOC "The embeddedproto command that generates the code of Embedded Proto")
   endif()
   if(NOT EMBEDDEDPROTO_COMMAND)
     message(FATAL_ERROR
-      "embeddedproto_generate: the embeddedproto command was not found. Install it with "
-      "`pip install EmbeddedProto` and activate the environment it is in, or set "
-      "EMBEDDEDPROTO_COMMAND to the path of the command.")
+      "embeddedproto_generate: the embeddedproto command was not found. It is installed with "
+      "Embedded Proto, by pip or uv or by the install script of the submodule. Activate the "
+      "virtual environment it is in, or set EMBEDDEDPROTO_COMMAND to the path of the command.")
   endif()
 
   if(NOT ARG_OUT_DIR)
