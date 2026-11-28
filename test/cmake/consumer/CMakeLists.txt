@@ -22,7 +22,7 @@
 #
 
 # A small project that uses Embedded Proto the way a user does: it takes the library in through
-# CMake, generates the code of one message with the embeddedproto command and serializes it. The CI
+# CMake, generates the code of two *.proto files with embeddedproto_generate() and serializes a message. The CI
 # builds and runs it for every route the documentation describes, selected with
 # EMBEDDEDPROTO_ROUTE:
 #
@@ -33,14 +33,16 @@
 #   subdirectory  add_subdirectory on a checkout, a git submodule for instance, set with
 #                 EMBEDDEDPROTO_ROOT.
 #
-# EMBEDDEDPROTO_COMMAND is the embeddedproto command, by default the one on the path.
+# EMBEDDEDPROTO_COMMAND is the embeddedproto command, by default the one found on the path.
 
 cmake_minimum_required(VERSION 3.28)
 
 project(embeddedproto_consumer CXX)
 
 set(EMBEDDEDPROTO_ROUTE "package" CACHE STRING "How the library is taken in: package, git or subdirectory")
-set(EMBEDDEDPROTO_COMMAND "embeddedproto" CACHE STRING "The embeddedproto command")
+
+# The generator. It is searched on the path unless EMBEDDEDPROTO_COMMAND is given.
+find_program(EMBEDDEDPROTO_COMMAND embeddedproto REQUIRED)
 
 include(FetchContent)
 
@@ -71,18 +73,9 @@ else()
   message(FATAL_ERROR "Unknown EMBEDDEDPROTO_ROUTE: ${EMBEDDEDPROTO_ROUTE}")
 endif()
 
-# Generate the code of the message with the generator.
-set(GENERATED_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
-file(MAKE_DIRECTORY ${GENERATED_DIR})
-
-add_custom_command(
-  OUTPUT ${GENERATED_DIR}/consumer.h
-  COMMAND "${EMBEDDEDPROTO_COMMAND}" -I ${CMAKE_CURRENT_SOURCE_DIR} --eams_out=${GENERATED_DIR}
-          ${CMAKE_CURRENT_SOURCE_DIR}/consumer.proto
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/consumer.proto
-  COMMENT "Generating consumer.h with the embeddedproto command"
-  VERBATIM)
-
-add_executable(consumer main.cpp ${GENERATED_DIR}/consumer.h)
-target_include_directories(consumer PRIVATE ${GENERATED_DIR})
-target_link_libraries(consumer PRIVATE EmbeddedProto::EmbeddedProto)
+# The function comes with the library. It generates the code of the messages as part of the build,
+# adds the folder with the generated headers as include path and links the library.
+add_executable(consumer main.cpp)
+embeddedproto_generate(
+  TARGET consumer
+  PROTOS consumer.proto units.proto)

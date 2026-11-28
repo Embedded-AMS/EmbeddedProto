@@ -39,6 +39,7 @@ int main()
   Reading out;
   out.set_sensor_id(SENSOR_ID);
   out.set_value(VALUE);
+  out.set_unit(Unit::UNIT_CELSIUS);
 
   ::EmbeddedProto::WriteBufferFixedSize<32U> write_buffer;
   if(::EmbeddedProto::Error::NO_ERRORS == out.serialize(write_buffer))
@@ -52,7 +53,8 @@ int main()
     Reading in;
     if((::EmbeddedProto::Error::NO_ERRORS == in.deserialize(read_buffer))
        && (SENSOR_ID == in.get_sensor_id())
-       && (VALUE == in.get_value()))
+       && (VALUE == in.get_value())
+       && (Unit::UNIT_CELSIUS == in.get_unit()))
     {
       result = 0;
     }
