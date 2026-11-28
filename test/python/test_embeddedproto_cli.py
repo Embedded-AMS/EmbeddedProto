@@ -22,11 +22,14 @@
 #
 
 """Unit tests for EmbeddedProto/EmbeddedProto.py (the embeddedproto command)."""
+import contextlib
+import io
 import os
 import stat
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -80,6 +83,68 @@ class RunProtocTest(unittest.TestCase):
             with self.assertRaises(SystemExit) as raised:
                 cli.run_protoc(["embeddedproto", "a.proto"])
         self.assertEqual(3, raised.exception.code)
+
+
+def _make_library(src_dir):
+    # Create the one header find_cpp_src_location() looks for.
+    header_dir = src_dir / "EmbeddedProto"
+    header_dir.mkdir(parents=True)
+    (header_dir / "WireFormatter.h").write_text("")
+
+
+class CppSrcLocationTest(unittest.TestCase):
+
+    def test_library_inside_the_package_is_found(self):
+        # The layout of the package on PyPI.
+        with tempfile.TemporaryDirectory() as root:
+            package_dir = Path(root) / "site-packages" / "EmbeddedProto"
+            _make_library(package_dir / "src")
+            self.assertEqual(package_dir / "src", cli.find_cpp_src_location(package_dir))
+
+    def test_library_next_to_the_package_is_found(self):
+        # The layout of a source checkout and of the editable install made by install.py.
+        with tempfile.TemporaryDirectory() as root:
+            package_dir = Path(root) / "EmbeddedProto"
+            package_dir.mkdir()
+            _make_library(Path(root) / "src")
+            self.assertEqual(Path(root) / "src", cli.find_cpp_src_location(package_dir))
+
+    def test_library_inside_the_package_wins(self):
+        with tempfile.TemporaryDirectory() as root:
+            package_dir = Path(root) / "EmbeddedProto"
+            _make_library(package_dir / "src")
+            _make_library(Path(root) / "src")
+            self.assertEqual(package_dir / "src", cli.find_cpp_src_location(package_dir))
+
+    def test_folder_with_a_space_is_found(self):
+        with tempfile.TemporaryDirectory(prefix="with a space ") as root:
+            package_dir = Path(root) / "EmbeddedProto"
+            _make_library(package_dir / "src")
+            self.assertEqual(package_dir / "src", cli.find_cpp_src_location(package_dir))
+
+    def test_missing_library_gives_none(self):
+        with tempfile.TemporaryDirectory() as root:
+            package_dir = Path(root) / "EmbeddedProto"
+            package_dir.mkdir()
+            self.assertIsNone(cli.find_cpp_src_location(package_dir))
+
+    def test_command_prints_one_line_with_the_library(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli.run_protoc(["embeddedproto", "--cpp-src-location"])
+        lines = out.getvalue().splitlines()
+        self.assertEqual(1, len(lines))
+        self.assertTrue(os.path.isfile(os.path.join(lines[0], "EmbeddedProto", "WireFormatter.h")))
+
+    def test_command_fails_when_the_library_is_missing(self):
+        err = io.StringIO()
+        with mock.patch.object(cli, "find_cpp_src_location", return_value=None):
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()) as out:
+                with self.assertRaises(SystemExit) as raised:
+                    cli.run_protoc(["embeddedproto", "--cpp-src-location"])
+        self.assertEqual(1, raised.exception.code)
+        self.assertEqual("", out.getvalue())
+        self.assertIn("not found", err.getvalue())
 
 
 if __name__ == "__main__":

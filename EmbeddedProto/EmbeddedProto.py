@@ -26,6 +26,7 @@ import shutil
 import sys
 import grpc_tools.protoc as protoc
 from importlib import resources
+from pathlib import Path
 
 
 def get_well_known_types_location():
@@ -60,6 +61,20 @@ def _run_license_command(argv):
 def get_options_proto_location():
     # Obtain the folder holding embedded_proto_options.proto, it ships with this package.
     return str(resources.files("EmbeddedProto").resolve())
+
+
+def find_cpp_src_location(package_dir):
+    # Obtain the folder holding the header only C++ library, the folder to add as include path.
+    #
+    # In a package built by scripts/build_package.sh the library is the src folder inside the
+    # Python package. In a source checkout and in an editable install, which is what install.py
+    # makes, it is the src folder next to the package. Returns None when neither holds the library.
+    location = None
+    for candidate in (package_dir / "src", package_dir.parent / "src"):
+        if (candidate / "EmbeddedProto" / "WireFormatter.h").is_file():
+            location = candidate
+            break
+    return location
 
 
 def get_plugin_location(program):
@@ -108,9 +123,13 @@ def run_protoc(argv=sys.argv):
 
     # Check if the --cpp-src-location parameter is present
     if "--cpp-src-location" in argv:
-        # Get the location of the src folder
-        src_location = str((resources.files("EmbeddedProto") / "src").resolve())
-        print(src_location)
+        # Print the location of the C++ library and nothing else, the output is read by build systems.
+        location = find_cpp_src_location(Path(str(resources.files("EmbeddedProto"))).resolve())
+        if location is None:
+            print("The C++ library of Embedded Proto was not found with the Python package.", file=sys.stderr)
+            sys.exit(1)
+        # The path is printed the way the platform writes it, with backslashes on Windows.
+        print(str(location))
         # Exit the script after printing the source location
         return
 
