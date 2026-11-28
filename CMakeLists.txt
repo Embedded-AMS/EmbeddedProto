@@ -104,3 +104,11 @@ add_executable(test_EmbeddedProto ${src_files})
 add_dependencies(test_EmbeddedProto generate_protobuf generate_python_protobuf)
 target_link_libraries(test_EmbeddedProto gtest gmock)
 
+###############################################################################
+# Compile the library and a generated message in freestanding mode. Some IDEs for microcontrollers
+# pass -ffreestanding to every C++ build, and the standard library then refuses its hosted headers.
+
+add_library(freestanding_check OBJECT test/freestanding/freestanding_check.cpp)
+target_compile_options(freestanding_check PRIVATE -ffreestanding)
+add_dependencies(freestanding_check generate_protobuf)
+
