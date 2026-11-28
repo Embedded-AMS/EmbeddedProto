@@ -53,6 +53,20 @@ namespace EmbeddedProto
     std::unique_ptr<MessageInterface> backed by an RTOS heap.
 */
 
+//! Define CONTINUE_AFTER_ARRAY_FULL_ENABLED to keep deserializing after a field that does not fit.
+/*!
+    By default deserializing stops at a string, bytes, repeated or map field which holds more
+    data than the field in the message object can store. ARRAY_FULL is returned, the fields
+    after it are not read and the read index is left inside the message.
+
+    With the macro defined the remaining data of such a field is skipped and deserializing
+    continues with the fields after it. deserialize() still returns ARRAY_FULL at the end, unless
+    another error occurs, which is returned in its place. The read index is then at the end of
+    the message. A repeated or map field holds the elements which did fit, a string or bytes
+    field is empty. When deserializing in parts, deserialize_partial() cannot tell the end of the
+    message, so there the member array_full of the root MessageState tells a field did not fit.
+*/
+
 #if __cplusplus >= 201703L // C++17 and up
   
   template<class T>

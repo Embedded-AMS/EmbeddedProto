@@ -319,6 +319,63 @@ class MessageInterface : public ::EmbeddedProto::Field
     //! Skip an unknown DELIMITED (group) field up to its matching END_GROUP.
     Error skip_group(::EmbeddedProto::ReadBufferInterface& buffer) const;
 
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+    //! The field id which sends a field through the default case of the generated switch, as an unknown field.
+    static constexpr uint32_t SKIPPED_FIELD_ID = 0xFFFFFFFFU;
+
+    //! Obtain the number of bytes of the length delimited field at the read index.
+    /*!
+        Called before a field is deserialized, to know where it ends if it turns out not to fit.
+
+        \param[in] buffer The buffer with the read index at the length of the field.
+        \param[in] wire_type The wire type of the field.
+        \return The bytes of the length prefix plus the bytes of the data. Zero for another wire
+                type or when the length is not in the buffer.
+    */
+    static uint32_t length_delimited_field_n_bytes(const ::EmbeddedProto::ReadBufferInterface& buffer,
+                                                   const ::EmbeddedProto::WireFormatter::WireType& wire_type);
+
+    //! Skip what is left of a field which did not fit, so the field after it can be deserialized.
+    /*!
+        Called after every field. A result other than ARRAY_FULL is passed on unchanged.
+
+        \param[in] buffer The buffer the field was deserialized from.
+        \param[in] wire_type The wire type of the field.
+        \param[in] n_buffer_before The value of buffer.get_size() before the field was deserialized.
+        \param[in] n_field The value of length_delimited_field_n_bytes() before the field was deserialized.
+        \param[in] field_result The result of deserializing the field.
+        \param[in,out] array_full Set when the field did not fit, never cleared.
+        \return NO_ERRORS when the field did not fit and its data was skipped. END_OF_BUFFER when
+                the buffer ended before the end of the field. Otherwise field_result.
+    */
+    Error skip_full_field(::EmbeddedProto::ReadBufferInterface& buffer,
+                          const ::EmbeddedProto::WireFormatter::WireType& wire_type,
+                          const uint32_t n_buffer_before,
+                          const uint32_t n_field,
+                          const Error field_result,
+                          bool& array_full) const;
+
+#ifdef PARTIAL_SERIALIZATION_ENABLED
+    //! The field id for the generated switch of deserialize_partial(), see SKIPPED_FIELD_ID.
+    static uint32_t partial_switch_field_id(const MessageState& state);
+
+    //! The counterpart of skip_full_field() when deserializing in parts.
+    /*!
+        Called after every field. The state tells how much of the field is left, the skip is
+        resumed through the default case of the generated switch when the buffer runs out.
+
+        \param[in] buffer The buffer the field was deserialized from.
+        \param[in,out] state The state of this message.
+        \param[in] field_result The result of deserializing the field.
+        \return NO_ERRORS when the field did not fit and its data was skipped. END_OF_BUFFER when
+                the buffer ended before the end of the field. Otherwise field_result.
+    */
+    Error skip_full_field_partial(::EmbeddedProto::ReadBufferInterface& buffer,
+                                  MessageState& state,
+                                  const Error field_result) const;
+#endif
+#endif
+
 #ifdef PARTIAL_SERIALIZATION_ENABLED
     //! Layout of the group state while skipping an unknown DELIMITED (group) field.
     /*!
@@ -448,6 +505,10 @@ class MessageInterface : public ::EmbeddedProto::Field
           if(Error::NO_ERRORS == return_value)
           {
             state.phase = ::EmbeddedProto::FieldProcessingPhase::COMPLETE;
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+            // The child state is reused for the next nested message, keep what it found.
+            state.array_full = state.array_full || state.child->array_full;
+#endif
             state.child->reset();
           }
         }
@@ -481,6 +542,10 @@ class MessageInterface : public ::EmbeddedProto::Field
            && (::EmbeddedProto::FieldProcessingPhase::COMPLETE == state.child->phase))
         {
           state.phase = ::EmbeddedProto::FieldProcessingPhase::COMPLETE;
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+          // The child state is reused for the next nested message, keep what it found.
+          state.array_full = state.array_full || state.child->array_full;
+#endif
           state.child->reset();
         }
       }
@@ -786,6 +851,115 @@ class MessageInterface : public ::EmbeddedProto::Field
     }
     return return_value;
   }
+
+#ifdef CONTINUE_AFTER_ARRAY_FULL_ENABLED
+  inline uint32_t MessageInterface::length_delimited_field_n_bytes(const ::EmbeddedProto::ReadBufferInterface& buffer,
+                                                            const ::EmbeddedProto::WireFormatter::WireType& wire_type)
+  {
+    //! The most bytes a 32-bit varint takes.
+    static constexpr uint32_t MAX_N_LENGTH_BYTES = 5U;
+
+    uint32_t n_bytes = 0U;
+
+    if(::EmbeddedProto::WireFormatter::WireType::LENGTH_DELIMITED == wire_type)
+    {
+      // Read the length without moving the read index, the field reads it again itself.
+      std::array<uint8_t, MAX_N_LENGTH_BYTES> bytes = {0U};
+      const uint32_t n_peek = EmbeddedProto::min(MAX_N_LENGTH_BYTES, buffer.get_size());
+      if((0U < n_peek) && buffer.peek(bytes_view{bytes.data(), n_peek}))
+      {
+        uint32_t length = 0U;
+        uint32_t n_used = 0U;
+        if(Error::NO_ERRORS == WireFormatter::DecodeVarint(const_bytes_view{bytes.data(), n_peek}, length, n_used))
+        {
+          n_bytes = n_used + length;
+        }
+      }
+    }
+
+    return n_bytes;
+  }
+
+  inline Error MessageInterface::skip_full_field(::EmbeddedProto::ReadBufferInterface& buffer,
+                                          const ::EmbeddedProto::WireFormatter::WireType& wire_type,
+                                          const uint32_t n_buffer_before,
+                                          const uint32_t n_field,
+                                          const Error field_result,
+                                          bool& array_full) const
+  {
+    Error return_value = field_result;
+
+    if(Error::ARRAY_FULL == field_result)
+    {
+      array_full = true;
+      return_value = Error::NO_ERRORS;
+
+      const uint32_t n_consumed = n_buffer_before - buffer.get_size();
+      if(::EmbeddedProto::WireFormatter::WireType::LENGTH_DELIMITED == wire_type)
+      {
+        // The field stopped somewhere between its length and the end of its data.
+        const uint32_t n_left = (n_field > n_consumed) ? (n_field - n_consumed) : 0U;
+        if((0U < n_left) && (!buffer.advance(n_left)))
+        {
+          return_value = Error::END_OF_BUFFER;
+        }
+      }
+      else if(0U == n_consumed)
+      {
+        // An element for a full array given with its own tag, nothing of it was read.
+        return_value = skip_unknown_field(buffer, wire_type);
+      }
+      else
+      {
+        // The value was read before it turned out not to fit, or it is a group which was read
+        // up to its end. The read index is at the next tag.
+      }
+    }
+
+    return return_value;
+  }
+
+#ifdef PARTIAL_SERIALIZATION_ENABLED
+  inline uint32_t MessageInterface::partial_switch_field_id(const MessageState& state)
+  {
+    return state.skip_full_field ? SKIPPED_FIELD_ID : state.field_id;
+  }
+
+  inline Error MessageInterface::skip_full_field_partial(::EmbeddedProto::ReadBufferInterface& buffer,
+                                                  MessageState& state,
+                                                  const Error field_result) const
+  {
+    Error return_value = field_result;
+
+    if(Error::ARRAY_FULL == field_result)
+    {
+      state.array_full = true;
+      return_value = Error::NO_ERRORS;
+
+      if(::EmbeddedProto::FieldProcessingPhase::COMPLETE != state.phase)
+      {
+        // The state holds the phase the field stopped in and the bytes left of it, which is
+        // what skipping an unknown field starts from. A nested message which was in progress
+        // is abandoned, so its states start over.
+        state.skip_full_field = true;
+        if(nullptr != state.child)
+        {
+          state.array_full = state.array_full || state.child->array_full;
+          state.child->reset();
+        }
+        return_value = skip_unknown_field_partial(buffer, state);
+      }
+    }
+
+    if(::EmbeddedProto::FieldProcessingPhase::COMPLETE == state.phase)
+    {
+      state.skip_full_field = false;
+    }
+
+    return return_value;
+  }
+#endif
+#endif
 
 } // End of namespace EmbeddedProto
 
