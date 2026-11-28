@@ -35,7 +35,7 @@ If you wish to contribute code to Embedded Proto please use the Github work flow
 
 The development scripts live in `scripts/` and can be called from any directory, they change to the repository root themselves. Set up the virtual environment with `python install.py` first, the unit tests need CMake and the GTest submodule (clone with `--recursive`).
 
-* `scripts/build_test.sh [full|partial] [nullterm]` builds the C++ unit tests, by default with full serialization.
+* `scripts/build_test.sh [full|partial] [nullterm] [virtualdtor] [continuefull]` builds the C++ unit tests, by default with full serialization. The optional words add a define of the library to the build.
 * `scripts/run_tests.sh` runs the unit tests and only prints the failures.
 * `scripts/code_coverage.sh -l` runs the tests and writes an HTML coverage report to `code_coverage_report/`.
 * `scripts/build_package.sh` builds the python package into `dist/`, run it with the virtual environment active.
