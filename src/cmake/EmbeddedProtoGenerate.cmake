@@ -43,9 +43,14 @@
 #                   one of them, and its header is written at the same relative path in OUT_DIR.
 # OPTIONS_FILE      A field options file, see the options file page of the documentation.
 # OUT_DIR           Where the headers are written. By default a folder for this target in the
-#                   build folder.
+#                   build folder. Give a folder in your source tree when the headers have to be
+#                   visible to tools that do not look in the build folder.
 # HEADER_EXTENSION  The extension of the generated headers, .h by default. Set it when the options
 #                   file selects another one.
+#
+# The headers are also generated once while CMake configures, so they exist before the first build
+# and an IDE finds them right after loading the project. The target <TARGET>_embeddedproto
+# generates the code without building anything else.
 #
 # The generator is the embeddedproto command, which is installed with pip or uv. It is searched on
 # the path. Set EMBEDDEDPROTO_COMMAND to use a command that is not on the path.
@@ -153,7 +158,34 @@ function(embeddedproto_generate)
     COMMENT "Generating the Embedded Proto code of ${ARG_TARGET}"
     VERBATIM)
 
-  # The headers are sources of the target, this is what makes the build generate them first.
+  # Generate once while configuring when a header is not there yet. An IDE reads the project after
+  # the configure step, before anything is built, and would not find the headers otherwise. A
+  # failure is left to the build to report, so a mistake in a *.proto file does not stop an IDE
+  # from loading the project.
+  set(HEADER_MISSING FALSE)
+  foreach(HEADER IN LISTS HEADERS)
+    if(NOT EXISTS ${HEADER})
+      set(HEADER_MISSING TRUE)
+    endif()
+  endforeach()
+  if(HEADER_MISSING)
+    execute_process(
+      COMMAND ${EMBEDDEDPROTO_COMMAND} ${IMPORT_ARGS} --eams_out=${ARG_OUT_DIR} ${OPTION_ARGS} ${PROTOS}
+      RESULT_VARIABLE GENERATE_RESULT
+      OUTPUT_QUIET
+      ERROR_QUIET)
+    if(NOT GENERATE_RESULT EQUAL 0)
+      message(WARNING
+        "embeddedproto_generate: the code of ${ARG_TARGET} could not be generated while "
+        "configuring, the build will show why.")
+    endif()
+  endif()
+
+  # A target that only generates the code: cmake --build <build folder> --target <target>_embeddedproto
+  add_custom_target(${ARG_TARGET}_embeddedproto DEPENDS ${HEADERS})
+  add_dependencies(${ARG_TARGET} ${ARG_TARGET}_embeddedproto)
+
+  # The headers are also listed as sources of the target, so an IDE shows them with the project.
   get_target_property(TARGET_TYPE ${ARG_TARGET} TYPE)
   if(TARGET_TYPE STREQUAL "EXECUTABLE")
     set(SCOPE PRIVATE)
