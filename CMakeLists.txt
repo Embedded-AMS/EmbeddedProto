@@ -120,5 +120,6 @@ target_link_libraries(test_EmbeddedProto EmbeddedProto::EmbeddedProto gtest gmoc
 
 add_library(freestanding_check OBJECT test/freestanding/freestanding_check.cpp)
 target_compile_options(freestanding_check PRIVATE -ffreestanding)
+target_link_libraries(freestanding_check PRIVATE EmbeddedProto::EmbeddedProto)
 add_dependencies(freestanding_check generate_protobuf)
 
